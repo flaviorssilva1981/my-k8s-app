@@ -8,6 +8,10 @@ env:
   IMAGE_NAME: my-app
   DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
   DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  REMOTE_REPO: flaviorssilva1981/guiadodevops
+  REMOTE_REPO_BRANCH: main
+  REMOTE_REPO_PATH: kubernetes/argocd_cluster02/config/my-k8s-app/manifests/deployment.yaml
+  REMOTE_APP_PATH: kubernetes/argocd_cluster02/config/my-k8s-app/app
 
 jobs:
   build-deploy:
@@ -26,6 +30,14 @@ jobs:
           username: ${{ env.DOCKERHUB_USERNAME }}
           password: ${{ env.DOCKERHUB_TOKEN }}
 
+      - name: Checkout manifests repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.REMOTE_REPO }}
+          ref: ${{ env.REMOTE_REPO_BRANCH }}
+          path: manifests-repo
+          token: ${{ secrets.REMOTE_REPO_PAT }}
+
       - name: Get short SHA
         id: vars
         run: echo "sha_short=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
@@ -33,18 +45,24 @@ jobs:
       - name: Build and Push image
         uses: docker/build-push-action@v5
         with:
-          context: ./app
+          context: ./manifests-repo/${{ env.REMOTE_APP_PATH }}
           push: true
           tags: docker.io/${{ env.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ steps.vars.outputs.sha_short }}
 
-      - name: Update Deployment image tag
+      - name: Update Deployment image tag in manifests repo
         run: |
-          sed -i "s|image: .*|image: docker.io/${{ env.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ steps.vars.outputs.sha_short }}|" manifests/deployment.yaml
+          cd manifests-repo
+          sed -i "s|image: .*|image: docker.io/${{ env.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}:${{ steps.vars.outputs.sha_short }}|" ${{ env.REMOTE_REPO_PATH }}
 
-      - name: Commit and Push
+      - name: Commit and Push to manifests repo
         run: |
+          cd manifests-repo
           git config user.name github-actions
           git config user.email actions@github.com
-          git add manifests/deployment.yaml
-          git commit -m "ci: update image tag to ${{ steps.vars.outputs.sha_short }}"
-          git push
+          git add ${{ env.REMOTE_REPO_PATH }}
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "ci: update image tag to ${{ steps.vars.outputs.sha_short }}"
+            git push origin ${{ env.REMOTE_REPO_BRANCH }}
+          fi
