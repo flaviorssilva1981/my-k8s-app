@@ -11,7 +11,7 @@ env:
   REMOTE_REPO: flaviorssilva1981/guiadodevops
   REMOTE_REPO_BRANCH: main
   REMOTE_REPO_PATH: kubernetes/argocd_cluster02/config/my-k8s-app/manifests/deployment.yaml
-  REMOTE_APP_PATH: kubernetes/argocd_cluster02/config/my-k8s-app/
+  REMOTE_APP_PATH: kubernetes/argocd_cluster02/config/my-k8s-app/app
 
 jobs:
   build-deploy:
